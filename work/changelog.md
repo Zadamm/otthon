@@ -1,5 +1,9 @@
 # Changelog
 
+## OT-1-PR-1
+
+- Drafted the Otthon plan and added initial tasks.
+
 ## Initial work tracking
 
 - Added the first project plan draft.
