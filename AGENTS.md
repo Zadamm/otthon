@@ -2,11 +2,11 @@
 
 ## Shared instructions
 
-At the start of every session, refresh the sibling `general-dev-env` repository
-from its configured remote, then read and apply its `AGENTS.md`:
+At the start of every session, read and apply the sibling
+`general-dev-env/AGENTS.md`. The user updates that repository manually, so do
+not refresh it automatically:
 
 ```sh
-git -C ../general-dev-env pull --ff-only
 cat ../general-dev-env/AGENTS.md
 ```
 
