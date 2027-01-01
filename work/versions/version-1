@@ -1,0 +1,16 @@
+# Version 1
+
+## First mobile experience
+
+- Target devices: Android phones for both users.
+- Start screen: dashboard with personal and shared tasks due today or overdue.
+- Main action: prominent quick add.
+- Task actions: create, edit, complete, and view one-time or recurring tasks.
+- No notifications yet.
+- Show cached data and queue changes when the server is unavailable.
+- Use standard controls initially; adjustable sizing can come later.
+- Do not require username/password login.
+
+## Open decisions
+
+- Choose the mobile technology, hosting, and device access model in OT-3.
