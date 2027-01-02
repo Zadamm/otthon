@@ -77,8 +77,9 @@ screens.
 
 ## Backup and recovery assumptions
 
-- Take a consistent SQLite backup every night with `sqlite3 .backup`. Store it
-  on a separate USB drive.
+- Take a consistent SQLite backup every night using the SQLite CLI's `.backup`
+  command, e.g. `sqlite3 /path/to/otthon.db ".backup '/usb/backup.db'"`.
+  Store it on a separate USB drive.
 - Keep 7 daily copies and 4 weekly copies. Make an encrypted copy on another
   machine or in encrypted cloud storage.
 - For recovery, reinstall the OS, deploy the container, and restore the latest
