@@ -13,4 +13,5 @@
 
 ## Open decisions
 
-- Choose the mobile technology, hosting, and device access model in OT-3.
+- Mobile technology, hosting, and device access are decided in
+  `docs/architecture.md` (OT-3).

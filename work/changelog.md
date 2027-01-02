@@ -1,5 +1,9 @@
 # Changelog
 
+## OT-3-PR-3
+
+- Documented the initial system architecture (PWA on Raspberry Pi).
+
 ## OT-2-PR-2
 
 - Defined the first Android experience and Version 1 constraints.
