@@ -4,75 +4,95 @@ Decision record for OT-3.
 
 ## Decision
 
-Build Otthon as a **Progressive Web App (PWA)** served by a single app on a
-**Raspberry Pi** in the home. The same web app serves Android phones (installed
-to the home screen) and a larger desktop/tablet interface.
+Build Otthon as a Progressive Web App (PWA). Run one application on a
+Raspberry Pi at home. The application serves Android phones and larger
+screens.
 
-- **Client:** responsive web UI, installable PWA. A service worker caches the app
-  shell; IndexedDB caches task data and queues changes while offline (Version 1
-  requirement). Per-person preferences (sizing, visible features) are stored
-  per user on the server and cached on the device.
-- **Server:** one small backend process on the Pi, run in Docker Compose (or
-  systemd), exposing an HTTP API and serving the web UI.
-- **Storage:** SQLite on the Pi (single file, WAL mode). Adequate for two users;
-  no separate database service to run.
-- **Sync:** the server is the source of truth. Devices send queued changes when
-  reachable; conflicts are resolved last-write-wins per field, which is
-  acceptable for two users.
+- **Client:** A responsive PWA with an app icon on the home screen. Cache the
+  app shell and task data. Queue changes when the server is unavailable.
+  Store per-person preferences on the server.
+- **Server:** One backend process serves the API and web UI. Run it with Docker
+  Compose.
+- **Backend:** Java 21 with Spring Boot. Use Gradle for dependency management.
+  Use Flyway for database migrations.
+- **Storage:** SQLite in WAL mode. It is sufficient for two users. Do not run
+  a separate database service.
+- **Sync:** The server is the source of truth. Each queued mutation has an
+  operation ID and the expected server revision. The server applies each
+  operation once. A stale mutation returns a conflict. The client reloads the
+  latest data and asks the user to resolve the change.
+
+## Development quality
+
+- Write unit tests for application rules and small components.
+- Write integration tests for the Spring API and SQLite interactions.
+- Write end-to-end tests for important user journeys in a browser.
+- Use one Gradle task to run unit and integration tests. Keep end-to-end tests
+  in the same build.
+- Use Checkstyle for Java lint rules. Use a formatter such as Spotless for Java
+  and web files. Fail the build when lint or formatting checks fail.
+- Use Dependabot for dependency updates. Add GitHub code scanning and dependency
+  review. Add an additional dependency vulnerability scan, such as OWASP
+  Dependency-Check, and a container image scan.
+- Run all tests, lint, formatting, and vulnerability checks on every pull
+  request. Require a successful pull request check before merge.
+- Add Playwright for browser end-to-end tests.
 
 ## Alternatives considered
 
 | Option | Pros | Cons | Verdict |
 | --- | --- | --- | --- |
-| PWA (chosen) | One codebase for phone and large screen; updates by deploying to the Pi; no app store; offline via service worker | Less native integration; reliable notifications are harder (not needed in Version 1) | Chosen |
-| Native Android (Kotlin/Compose) | Best native feel, notifications, widgets | Separate web UI still needed; APK distribution and updates to manage; more work | Revisit if PWA limits bite |
-| Cross-platform (Flutter/React Native) | Shared code across mobile/web | Heavier toolchain; web output weaker than a true web app | Rejected for now |
-| Cloud hosting | Reachable anywhere, managed | Ongoing cost, personal data off-premises, automation exposure | Rejected |
+| PWA | One codebase. Simple deployment. No app store. | Less native integration. | Chosen |
+| Native Android | Best native controls. Good notifications and widgets. | Separate web UI. APK distribution and updates. | Revisit if PWA limits are a problem |
+| Cross-platform | One mobile codebase. | A heavier toolchain. The web result is weaker. | Rejected |
+| Cloud hosting | Remote access is managed. | It adds cost and exposes personal data. | Rejected |
 
 ## Deployment
 
-- Raspberry Pi 4/5 with SSD or good SD card, wired Ethernet, static DHCP
-  lease, and a local name (e.g. `otthon.local`).
-- HTTPS is required for PWA install and service workers. Use a local CA or a
-  Tailscale/Caddy-issued certificate for the Pi hostname.
-- **Network access:** home Wi-Fi by default. Remote access only through a
-  private VPN (Tailscale/WireGuard); nothing is exposed to the public internet.
-- **Updates:** pull a new container image/tag (or `git pull` + rebuild) on the Pi
-  and restart. Clients receive the new app through the service worker on next
-  open. Keep the previous image for rollback. Run database migrations on start
-  after taking a backup.
+- Use a Raspberry Pi 4 or 5. Use an SSD. Prefer a wired Ethernet connection.
+  Give the Pi a stable Tailscale name and address.
+- Use HTTPS. Get the certificate from Tailscale. Use Tailscale for private
+  network access. Do not expose the Pi to the public internet.
+- Pull a known container image tag. Back up SQLite. Start new migrations only
+  after the backup succeeds.
+- Make migrations backward-compatible with the previous API. Include the API
+  and app version in queued writes. Do not send a write from an incompatible
+  app version.
+- Keep the previous container image. Roll back an application and migrations
+  only when the migration supports rollback. Otherwise, restore SQLite and the
+  previous container.
 
 ## Authentication and data access
 
-- No username/password (Version 1). Each phone is a **paired device**: the
-  admin generates a one-time pairing link/QR on the Pi, and the device stores a
-  long-lived token in the browser, tied to one of the two people.
-- Tokens can be revoked individually on the server.
-- Access is limited to the home network or VPN. Data is visible per person
-  (personal) or to both (shared).
-- Household automation controls (later) require an additional explicit
-  permission and are not part of the first release.
+- Version 1 does not use a username or password.
+- The administrator creates a pairing link or QR code for one person. The link
+  expires after 10 minutes and can be used once.
+- After pairing, the server gives the browser a secure, random, HttpOnly cookie.
+  Use `Secure` and `SameSite=Strict`. The cookie identifies the person and can
+  be revoked individually.
+- Apply personal and shared data rules on the server. Do not trust the browser
+  to enforce access.
+- Household automation requires separate permission. It is not part of the
+  first release.
 
 ## Backup and recovery assumptions
 
-- Nightly consistent SQLite backup (`sqlite3 .backup`) to a separate USB drive,
-  retaining e.g. 7 daily and 4 weekly copies.
-- Periodic encrypted copy off-site (cloud storage or another machine).
-- Recovery: reinstall OS, deploy the container, restore the latest backup file,
-  re-pair devices if tokens were lost. Target: restore within an hour.
-- Phones hold only a cache plus queued changes; losing a phone loses nothing
-  already synced. Restore-from-backup should be tested periodically.
-- Accepted risk: up to one day of data loss between backups; unsynced offline
-  changes are lost if a device is wiped.
+- Take a consistent SQLite backup every night with `sqlite3 .backup`. Store it
+  on a separate USB drive.
+- Keep 7 daily copies and 4 weekly copies. Make an encrypted copy on another
+  machine or in encrypted cloud storage.
+- For recovery, reinstall the OS, deploy the container, and restore the latest
+  backup. Re-pair devices if their cookies are lost. Target: restore within one
+  hour.
+- Test restore periodically. Losing a phone does not lose synced data.
+- Accept up to one day of data loss. A wiped phone can lose unsent queued
+  changes.
 
 ## Scope
 
-AI-assisted input and home automation are **not required** for the first
-release. The architecture leaves room for them later (additional server
-modules behind the same API).
+AI-assisted input and home automation are not required for the first release.
+Use separate server modules for these features later.
 
 ## Open questions
 
-- Backend language/framework.
-- Certificate approach for HTTPS on the local network.
-- Whether notifications later justify a native wrapper (e.g. Capacitor/TWA).
+- Decide whether notifications justify a native wrapper later.
